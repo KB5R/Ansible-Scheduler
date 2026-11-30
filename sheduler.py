@@ -3,14 +3,14 @@ import os
 import subprocess
 
 
-def create_systemd_timer(limit, calendar):
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    timers_dir = os.path.join(base_dir, "timers")
+units_dir = "/etc/ansible-scheduler/units"
 
-    os.makedirs(timers_dir, exist_ok=True)
+
+def create_systemd_timer(limit, calendar):
+    os.makedirs(units_dir, exist_ok=True)
 
     file_path = os.path.join(
-        timers_dir, f"ansible_{limit}.timer"
+        units_dir, f"ansible_{limit}.timer"
     )
 
     content = f"""[Unit]
@@ -29,14 +29,12 @@ WantedBy=timers.target
 
     print(f"Created: {file_path}")
 
-def create_systemd_service(limit):
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    timers_dir = os.path.join(base_dir, "timers")
 
-    os.makedirs(timers_dir, exist_ok=True)
+def create_systemd_service(limit):
+    os.makedirs(units_dir, exist_ok=True)
 
     file_path = os.path.join(
-        timers_dir, f"ansible_{limit}.service"
+        units_dir, f"ansible_{limit}.service"
     )
 
     content = f"""[Unit]
@@ -56,6 +54,27 @@ ExecStart=/usr/bin/ansible-playbook -i inventory.ini update.yml --limit {limit}
     print(f"Created: {file_path}")
 
 
+def register_systemd_units(limit):
+    service_path = os.path.join(
+        units_dir, f"ansible_{limit}.service"
+    )
+
+    timer_path = os.path.join(
+        units_dir, f"ansible_{limit}.timer"
+    )
+
+    subprocess.run(
+        ["systemctl", "link", service_path],
+        check=True
+    )
+
+    subprocess.run(
+        ["systemctl", "enable", "--now", timer_path],
+        check=True
+    )
+
+    print(f"Registered: ansible_{limit}.timer")
+
 
 def read_csv():
     with open("scheduler.csv", "r", encoding="utf-8", newline="") as file:
@@ -67,6 +86,8 @@ def read_csv():
 
             create_systemd_service(limit)
             create_systemd_timer(limit, calendar)
+            register_systemd_units(limit)
+
 
 def main():
     read_csv()
